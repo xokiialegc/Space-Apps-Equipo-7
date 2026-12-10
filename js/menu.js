@@ -11,7 +11,7 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } }
   };
   const settings = Object.assign(
-    { music: 40, sfx: 70, muted: false, anim: true, accent: '#19b4ff', shipName: 'AEON-01', launcher: 'ares-h', ship: null, paint: '', stickers: [], stickerImg: '' },
+    { music: 50, sfx: 70, muted: false, anim: true, accent: '#19b4ff', shipName: 'AEON-01', launcher: 'ares-h', ship: null, paint: '', stickers: [], stickerImg: '' },
     store.get('aeon01.settings', {})
   );
   const saveSettings = () => store.set('aeon01.settings', settings);
@@ -33,7 +33,7 @@
     try {
       actx = new (window.AudioContext || window.webkitAudioContext)();
       master = actx.createGain(); master.connect(actx.destination);
-      applyVolume();
+      master.gain.value = settings.muted ? 0 : 1;
     } catch (e) { actx = null; }
     return actx;
   }
@@ -41,9 +41,11 @@
     if (master) master.gain.setTargetAtTime(settings.muted ? 0 : 1, actx.currentTime, 0.03);
     fadeMusic(true);
   }
-  // El navegador solo deja sonar el audio tras un gesto del jugador: el primero lo desbloquea.
-  let unlocked = false;
-  const unlock = () => { unlocked = true; const a = audio(); if (a && a.state === 'suspended') a.resume().catch(() => {}); playScene(); };
+  // Los efectos (WebAudio) necesitan un gesto del jugador; el primero los desbloquea.
+  // La música intenta sonar nada más abrir el juego: si el navegador lo impide, arranca con el
+  // primer clic o tecla. En ambos casos sube despacio (unos 5 s) hasta el volumen de Ajustes.
+  let unlocked = false, blocked = false;
+  const unlock = () => { unlocked = true; blocked = false; const a = audio(); if (a && a.state === 'suspended') a.resume().catch(() => {}); playScene(); };
 
   // ---------- Música por escena ----------
   // principal: menú, briefing, despegue y viaje · descenso: desde la entrada en Marte hasta el informe final
@@ -62,10 +64,19 @@
   }
   const musicVol = () => (settings.muted ? 0 : settings.music / 100);
   function playScene() {
-    if (!unlocked || !scene) return;
+    if (blocked || !scene) return;
     const a = player(scene);
-    if (a.paused && !a.dead) a.play().catch(() => { /* el navegador aún no deja reproducir */ });
+    if (a.paused && !a.dead && !a.pending) {
+      a.pending = true;
+      a.play().then(() => { a.pending = false; hint(false); }, (err) => {
+        a.pending = false;
+        if (err && err.name === 'NotAllowedError') { blocked = true; hint(true); }   // espera al primer clic o tecla
+      });
+    }
   }
+  // Aviso discreto en el menú mientras el navegador no deja sonar la música
+  const hintEl = $('#snd-hint');
+  function hint(v) { if (hintEl) hintEl.classList.toggle('hidden', !v); }
   /** Cambia la música de fondo: 'main', 'descent', 'custom' o '' (silencio). La de descenso empieza siempre desde el principio. */
   function music(id) {
     if (id === scene) return;
@@ -74,16 +85,23 @@
     playScene();
   }
   /** Lleva cada canción hacia su volumen: la de la escena al del deslizador, las demás a cero (y se pausan). */
+  // Primera vez que suena la música: subida lenta (~5 s). Después, los cambios de escena se funden en ~1 s.
+  let firstFade = true;
   function fadeMusic(now) {
     const v = musicVol();
     Object.keys(players).forEach((id) => {
-      const a = players[id], want = id === scene ? v : 0, d = want - a.volume;
-      a.volume = Math.max(0, Math.min(1, now && id === scene ? want : a.volume + Math.sign(d) * Math.min(Math.abs(d), 0.04)));
-      if (id !== scene && a.volume <= 0.001 && !a.paused) a.pause();
+      const a = players[id];
+      if (a.paused) { if (id === scene) a.volume = 0; return; }   // no sube mientras no suena: así nunca entra de golpe
+      const want = id === scene ? v : 0, d = want - a.volume;
+      const step = firstFade && id === scene ? Math.max(0.002, v / 100) : 0.04;
+      a.volume = Math.max(0, Math.min(1, now && id === scene && !firstFade ? want : a.volume + Math.sign(d) * Math.min(Math.abs(d), step)));
+      if (id === scene && Math.abs(a.volume - want) < 0.005) firstFade = false;
+      if (id !== scene && a.volume <= 0.001) a.pause();
     });
   }
   setInterval(() => { fadeMusic(false); playScene(); }, 50);
-  ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, unlock, { capture: true, once: true }));
+  ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, unlock, { capture: true, once: true }));
+  playScene();                                      // intento de arranque al abrir el juego
   /** Pitido táctil de interfaz: ataque corto (sin chasquido) y un leve barrido de tono. */
   function beep(freq, dur) {
     const a = audio(); if (!a || !settings.sfx || a.state !== 'running') return;

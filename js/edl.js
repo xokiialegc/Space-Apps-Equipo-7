@@ -27,7 +27,7 @@
     const L = { 'cam-lbl': 'EXT. CAM · LANDER', 'ml-t': 'PHASE 3 · DESCENT', 'ml-a': 'ALTITUDE', 'ml-b': 'VELOCITY', 'mr-t': 'THERMAL PROTECTION', 'mr-a': 'TEMPERATURE', 'mr-au': '°C', 'mr-b': 'SHIELD', 'l-fire-lbl': 'DESCENT' };
     Object.keys(L).forEach((k) => { $('#' + k).textContent = L[k]; });
     ['#holo', '#launch-end', '#l-msg-box'].forEach((s) => { $(s).classList.add('hidden'); $(s).classList.remove('flex'); });
-    $('#l-count').textContent = ''; $('#heat').style.opacity = 0; $('#l-clock').textContent = 'EDL';
+    $('#l-count').textContent = ''; $('#heat').style.opacity = 0; $('#l-clock').textContent = 'EDL'; tutorT = null;
     A.show('launch'); A.music('descent'); on = true; last = performance.now(); if (!raf) raf = requestAnimationFrame(loop);
     card(1);
   };
@@ -63,6 +63,48 @@
     if (A.fx) A.fx.event(E.chute === 'ok' ? 'chute' : 'chuteBad'); else A.beep(E.chute === 'ok' ? 880 : 200, 0.3);
     $('#edl-step').textContent = { ok: '✓ PARACHUTE DEPLOYED', rip: '✗ PARACHUTE TORN · TOO EARLY', late: '⚠ LATE DEPLOYMENT · LESS BRAKING' }[E.chute];
     $('#edl-txt').innerHTML = '<span class="font-display text-[20px] tracking-wide">Watch your speed</span>'; $('#edl-ui').innerHTML = '';
+  }
+
+  // ---------- Tutor en el momento (como los avisos del lanzamiento) ----------
+  // Dice qué hacer y cuándo: girar en la entrada, abrir el paracaídas y, sobre todo, cuándo frenar.
+  // Usa el cuadro de mensajes de la cabina (#l-msg-box); en rojo parpadeante cuando hay que actuar ya.
+  const DECEL = THRUST - G_MARS;                    // frenado neto con los retropropulsores encendidos
+  let tutorT = null;
+  function tutor(t, hot) {
+    if (t === tutorT) return;
+    tutorT = t;
+    const box = $('#l-msg-box');
+    $('#l-msg').textContent = t; box.classList.toggle('hot', !!hot);
+    box.classList.toggle('hidden', !t); box.classList.toggle('flex', !!t);
+  }
+  function coach() {
+    const e = E;
+    if (e.stage === 1) {
+      const d = e.a - e.z;
+      if (e.off > 0) return tutor(d < 0 ? 'STEER RIGHT! HOLD D ▶' : '◀ STEER LEFT! HOLD A', true);
+      const drifting = /DRIFTING|STEER/.test(tutorT || '') ? Math.abs(d) > 0.07 : Math.abs(d) > 0.14;   // margen para que el aviso no parpadee
+      if (drifting) return tutor(d < 0 ? 'DRIFTING LEFT · TAP D ▶' : '◀ DRIFTING RIGHT · TAP A');
+      return tutor('GOOD · STAY IN THE GREEN');
+    }
+    if (e.stage === 2) {
+      if (e.h > CH_HI) { const t = Math.ceil((e.h - CH_HI) / 0.8); return tutor(t <= 3 ? 'GET READY · PARACHUTE IN ' + t + '…' : 'WAIT FOR THE GREEN ZONE…'); }
+      return tutor(e.h >= CH_LO ? 'OPEN THE PARACHUTE NOW! PRESS P' : 'LATE! PRESS P NOW!', true);
+    }
+    if (e.stage === 2.5) return tutor({ ok: 'PARACHUTE OPEN · SLOWING DOWN', late: 'LATE CHUTE · BRAKE A BIT EARLIER', rip: 'CHUTE TORN! BRAKE EARLY WITH SPACE' }[e.chute], e.chute === 'rip');
+    if (e.stage === 3) {
+      const h = Math.max(0, e.hm), vSafe = Math.sqrt(2 * 0.7 * DECEL * h + 9);   // velocidad a la que aún se frena con margen antes del suelo
+      if (e.fuel <= 0) return tutor('NO PROPELLANT!', true);
+      if (h < 25) {                                  // tramo final: un mensaje fijo; el velocímetro (verde/rojo) guía los toques
+        const fast = /TOO FAST/.test(tutorT || '') ? e.vm > 3.5 : e.vm > 5;
+        return tutor(fast ? 'BRAKE! TOO FAST · HOLD SPACE' : 'TAP SPACE · TOUCH DOWN UNDER 4 m/s', fast);
+      }
+      if (e.vm > vSafe) return tutor('BRAKE! HOLD SPACE', true);
+      if (e.firing && e.vm < vSafe * 0.55) return tutor('EASE OFF · RELEASE SPACE');
+      if (!e.firing && e.vm > vSafe * 0.8) return tutor('GET READY TO BRAKE…');
+      return tutor(e.firing ? 'GOOD · KEEP THE SPEED DOWN' : 'FALLING · SAVE PROPELLANT');
+    }
+    if (e.stage === 5) return tutor('TOUCHDOWN! WELCOME TO MARS');
+    tutor('');
   }
 
   // ---------- Simulación ----------
@@ -153,6 +195,7 @@
     const dt = Math.min(0.05, (now - last) / 1000) * (A.ts || 1); last = now;
     if (E.stage < 6 && !A.paused) update(dt);
     if (!on) return;
+    coach();
     A.sky.drawMars(E, dt, now); drawView(now); drawPanels();
     raf = requestAnimationFrame(loop);
   }
@@ -161,8 +204,7 @@
   (A.flight = A.flight || {}).edl = () => (!on || !E || E.stage >= 6 || $('#screen-launch').classList.contains('hidden')) ? null : {
     kind: 'edl', stage: E.stage, h: E.h, hm: E.hm, v: E.v, heat: E.heat, a: E.a, off: E.off, shield: E.shield, fuel: E.fuel,
     firing: E.firing, thrust: E.firing ? 1 : 0, chute: E.chute, landed: E.landed,
-    msg: E.stage === 1 ? 'A / D · marker in the green' : E.stage === 2 ? 'P · parachute between ' + km1(CH_HI) + ' and ' + km1(CH_LO) + ' km'
-      : E.stage === 3 ? 'SPACE · brake to under 4 m/s' : '',
+    msg: tutorT || '',
     alerts: [E.stage === 1 && E.off > 0 && 'OUT OF CORRIDOR!', E.shield < 40 && 'LOW SHIELD! ' + E.shield.toFixed(0) + '%',
       E.stage === 3 && E.vm > 10 && E.hm < 200 && 'TOO FAST!', E.stage === 3 && E.fuel < 20 && 'LOW PROPELLANT!'].filter(Boolean)
   };
@@ -172,7 +214,7 @@
   const grid = (arr, n) => '<div class="ux-grid" style="grid-template-columns:repeat(' + (n || arr.length) + ',1fr)">' + arr.join('') + '</div>';
 
   function fail(cause, retro) {
-    E.stage = 9; $('#edl-card').classList.add('hidden'); $('#cockpit').style.transform = ''; if (A.fx) A.fx.event('crash'); else A.beep(140, 0.7);
+    E.stage = 9; tutor(''); $('#edl-card').classList.add('hidden'); $('#cockpit').style.transform = ''; if (A.fx) A.fx.event('crash'); else A.beep(140, 0.7);
     M.report('<div class="ux-big bad">✗ DESCENT FAILED</div><div class="ux-hero">' + cause + '</div>' +
       grid([chip('Shield', E.shield.toFixed(0) + '%', E.shield <= 0 ? 'bad' : ''), chip('Propellant', E.fuel.toFixed(0) + '%', E.fuel <= 0 ? 'bad' : ''), chip('Retrorockets', retro, 'bad')]) +
       '<p class="ux-tip">Protect the shield, open the chute in the green and save propellant.</p>',

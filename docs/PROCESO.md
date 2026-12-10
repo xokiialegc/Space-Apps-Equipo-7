@@ -680,3 +680,27 @@ hacía nada. Causa: tenía el mismo id (`b-back`) que el botón «Back» del bri
 página aunque esté oculto, y `$('#b-back')` devolvía el del briefing. Los botones de la cabina
 pasan a `hl-back` y `hl-go`. Probado en Chrome: Back vuelve de la verificación al briefing y de la
 confirmación a la verificación; tras volver hay que repetir las dos comprobaciones para autorizar.
+
+## Etapa 15 · Música al abrir el juego y tutor del descenso (10-12-2026)
+
+### Música al abrir
+- La música intenta sonar nada más cargar el juego. Los navegadores (Chrome, Edge, Safari) no
+  dejan reproducir sonido antes de que el jugador haga clic o pulse una tecla; si lo bloquean, la
+  música arranca con el primer clic o tecla en cualquier parte, y mientras tanto el menú muestra
+  un aviso discreto («♪ CLICK ANYWHERE FOR MUSIC»).
+- En los dos casos entra con una subida lenta (unos 5 s) hasta el volumen de Ajustes. Antes, el
+  primer clic la ponía de golpe al volumen final. El volumen por defecto pasa a 50 (punto medio);
+  quien ya lo había cambiado en Ajustes conserva su valor.
+
+### Tutor del descenso
+Mensajes en el momento, en el mismo cuadro que los avisos del lanzamiento (en rojo parpadeante
+cuando hay que actuar ya; la cámara exterior muestra el mismo mensaje):
+- Entrada: «STEER RIGHT! HOLD D», «DRIFTING LEFT · TAP D», «GOOD · STAY IN THE GREEN».
+- Paracaídas: «PARACHUTE IN 3… 2… 1…» y «OPEN THE PARACHUTE NOW! PRESS P».
+- Retrocohetes: calcula la velocidad a la que todavía se puede frenar con margen antes del suelo
+  y avisa «GET READY TO BRAKE…», «BRAKE! HOLD SPACE», «EASE OFF · RELEASE SPACE»; en los últimos
+  25 m, «TAP SPACE · TOUCH DOWN UNDER 4 m/s».
+La física del descenso no cambia. Probado con un jugador automático que solo obedece los mensajes:
+aterriza con 13 s de propelente o más (lo normal tras el viaje), usando unos 12 s de frenado
+frente a los 10,7 s de un frenado perfecto. Con el paracaídas roto o casi sin propelente no hay
+forma de frenar a tiempo, ni siguiendo el tutor.
