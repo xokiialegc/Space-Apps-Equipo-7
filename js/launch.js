@@ -53,11 +53,11 @@
       '<div class="ux-grid" style="grid-template-columns:1fr 1fr">' +
       '<div class="uxc" id="c-mass"><small>Payload · ' + k.launcher.name + '</small><b>Fits? ' + k.mass + ' / ' + k.cap + ' t</b><div class="mt-3">' + btn('v-mass', 'Check payload') + '</div></div>' +
       '<div class="uxc" id="c-cost"><small>Budget</small><b>Affordable? ' + k.cost + ' / ' + k.budget + ' M$</b><div class="mt-3">' + btn('v-cost', 'Check budget') + '</div></div></div>';
-    hFoot.innerHTML = btn('b-back', '◀ Back') + btn('b-go', 'Authorize launch ▶', ' disabled');
+    hFoot.innerHTML = btn('hl-back', '◀ Back') + btn('hl-go', 'Authorize launch ▶', ' disabled');
     const mark = (id, good, txt) => { const el = $(id); el.classList.add(good ? 'good' : 'bad'); el.querySelector('b').textContent = (good ? '✓ ' : '✗ ') + txt; el.querySelector('.mt-3').remove(); };
     const refresh = () => {
       if (!(done.mass && done.cost)) return;
-      if (k.massOk && k.costOk) $('#b-go').disabled = false;
+      if (k.massOk && k.costOk) $('#hl-go').disabled = false;
       else A.mission.report(
         '<div class="ux-big bad">✗ LAUNCH SCRUBBED</div>' +
         '<div class="ux-grid" style="grid-template-columns:repeat(3,1fr)">' +
@@ -69,8 +69,8 @@
     };
     click('#v-mass', () => { done.mass = true; mark('#c-mass', k.massOk, k.massOk ? 'Payload OK · ' + (k.cap - k.mass) + ' t to spare' : 'Overweight by ' + (k.mass - k.cap) + ' t'); refresh(); });
     click('#v-cost', () => { done.cost = true; mark('#c-cost', k.costOk, k.costOk ? 'Budget OK · ' + (k.budget - k.cost) + ' M$ to spare' : 'Short by ' + (k.cost - k.budget) + ' M$'); refresh(); });
-    click('#b-back', () => { stopLoop(); A.show('brief'); A.mission.telemetry(); });
-    click('#b-go', pageConfirm);
+    click('#hl-back', () => { stopLoop(); A.show('brief'); A.mission.telemetry(); });
+    click('#hl-go', pageConfirm);
   }
 
   function pageConfirm() {
@@ -82,9 +82,9 @@
       '<div>' + K('SPACE') + 'Hold to fire the engines</div>' +
       '<div><span class="ic">⚠</span>Pressure above 100%? Let go for a moment</div>' +
       '<div><span class="ic" style="color:#7fdcff">⛽</span>Fuel is tight: keep moving</div></div>';
-    hFoot.innerHTML = btn('b-back', '◀ Back') + btn('b-go', 'Start countdown ▶');
-    click('#b-back', pageCheck);
-    click('#b-go', () => A.startLaunch(cfg));
+    hFoot.innerHTML = btn('hl-back', '◀ Back') + btn('hl-go', 'Start countdown ▶');
+    click('#hl-back', pageCheck);
+    click('#hl-go', () => A.startLaunch(cfg));
   }
 
   // ---------- Entradas ----------
