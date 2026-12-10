@@ -672,3 +672,11 @@ Cambiar el idioma del juego a inglés.
 ### Pruebas
 Recorrido automático en Chrome por todas las pantallas, comprobando en cada una que el texto
 visible no contiene palabras en español. Sin errores de JavaScript.
+
+## Arreglo · Botón Back de la cabina (10-12-2026)
+
+El botón «◀ Back» del holograma de la cabina (verificación y confirmación de lanzamiento) no
+hacía nada. Causa: tenía el mismo id (`b-back`) que el botón «Back» del briefing, que sigue en la
+página aunque esté oculto, y `$('#b-back')` devolvía el del briefing. Los botones de la cabina
+pasan a `hl-back` y `hl-go`. Probado en Chrome: Back vuelve de la verificación al briefing y de la
+confirmación a la verificación; tras volver hay que repetir las dos comprobaciones para autorizar.
